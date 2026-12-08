@@ -1,0 +1,2047 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Demografia Interactivă: Piramida Vârstelor</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://unpkg.com/topojson@3"></script>
+    <script src="https://unpkg.com/globe.gl"></script>
+<script src="https://unpkg.com/three@0.128.0/build/three.min.js"></script>
+<script src="https://unpkg.com/three-globe@2.30.0/dist/three-globe.min.js"></script>
+	
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        :root {
+            --bg-primary: #0b0f19;
+            --accent-blue: #06b6d4;
+            --accent-purple: #8b5cf6;
+            --accent-magenta: #d946ef;
+        }
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-primary);
+            color: #e2e8f0;
+            overflow-x: hidden;
+        }
+        
+        h1, h2, h3, h4, h5, h6 { font-family: 'Poppins', sans-serif; }
+        
+        .glassmorphism {
+            background: rgba(15, 23, 42, 0.7);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(148, 163, 184, 0.1);
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
+        }
+        
+        .gradient-text {
+            background: linear-gradient(90deg, var(--accent-blue), var(--accent-purple), var(--accent-magenta));
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+        }
+        
+        .gradient-border {
+            position: relative;
+            border-radius: 1rem;
+        }
+        
+        .gradient-border::before {
+            content: '';
+            position: absolute;
+            top: -1px; left: -1px; right: -1px; bottom: -1px;
+            background: linear-gradient(45deg, var(--accent-blue), var(--accent-purple), var(--accent-magenta));
+            border-radius: inherit;
+            z-index: -1;
+            opacity: 0.7;
+        }
+        
+        .gradient-button {
+            background: linear-gradient(90deg, var(--accent-blue), var(--accent-purple));
+            color: white;
+            transition: all 0.3s ease;
+            cursor: pointer;
+        }
+        
+        .gradient-button:hover {
+            background: linear-gradient(90deg, var(--accent-purple), var(--accent-magenta));
+            transform: translateY(-3px);
+            box-shadow: 0 10px 25px rgba(139, 92, 246, 0.3);
+        }
+        
+		@keyframes fadeInUp {
+    from { opacity: 0; transform: translate(-50%, 20px); }
+    to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+@keyframes fadeOutDown {
+    from { opacity: 1; transform: translate(-50%, 0); }
+    to { opacity: 0; transform: translate(-50%, 20px); }
+}
+
+.animate-fade-in-up {
+    animation: fadeInUp 0.3s ease-out forwards;
+}
+
+.animate-fade-out-down {
+    animation: fadeOutDown 0.3s ease-out forwards;
+}
+		
+        .card-hover { transition: all 0.4s ease; }
+        .card-hover:hover {
+            transform: translateY(-10px);
+            border-color: rgba(6, 182, 212, 0.4);
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4);
+        }
+        
+        #constellation-canvas {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            z-index: -1;
+            pointer-events: none;
+        }
+
+        /* Stil pentru grila jocului */
+        .game-tile {
+            width: 100%;
+            aspect-ratio: 1/1;
+            background: rgba(30, 41, 59, 0.6);
+            border: 1px solid #334155;
+            border-radius: 0.5rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5rem;
+            transition: all 0.2s;
+            cursor: pointer;
+        }
+        .game-tile:hover {
+            border-color: var(--accent-blue);
+            transform: scale(1.05);
+        }
+        .game-tile.house { background: #3b82f6; color: white; }
+        .game-tile.factory { background: #f59e0b; color: white; }
+        .game-tile.park { background: #10b981; color: white; }
+
+        /* Stil pentru quiz */
+        .quiz-option {
+            cursor: pointer;
+            transition: all 0.2s;
+            border: 2px solid transparent;
+            border-radius: 1rem;
+        }
+        .quiz-option:hover {
+            border-color: var(--accent-purple);
+            transform: translateY(-5px);
+        }
+        .quiz-option.selected-correct {
+            border-color: #10b981;
+            box-shadow: 0 0 20px #10b981;
+        }
+        .quiz-option.selected-wrong {
+            border-color: #ef4444;
+            box-shadow: 0 0 20px #ef4444;
+        }
+        .pyramid-canvas {
+            width: 100%;
+            height: 250px;
+            background: rgba(0,0,0,0.2);
+            border-radius: 0.5rem;
+        }
+        .country-title {
+            font-size: 1.2rem;
+            font-weight: 600;
+            color: white;
+            margin-bottom: 0.5rem;
+            text-align: center;
+        }
+
+        /* Tooltip pentru glob */
+        .country-tooltip {
+            background: rgba(15, 23, 42, 0.9);
+            backdrop-filter: blur(8px);
+            border: 1px solid var(--accent-blue);
+            border-radius: 0.75rem;
+            padding: 0.75rem;
+            color: white;
+            font-size: 0.9rem;
+            max-width: 250px;
+        }
+        .error-message {
+            color: #ef4444;
+            text-align: center;
+            padding: 2rem;
+        }
+    </style>
+</head>
+<body class="min-h-screen">
+
+    <canvas id="constellation-canvas"></canvas>
+
+    <!-- INTRODUCERE PAG PRINC -->
+    <div id="landing-view">
+        <header class="glassmorphism sticky top-0 z-50 py-4 px-6 md:px-12">
+            <div class="container mx-auto flex justify-between items-center">
+                <div class="flex items-center gap-3">
+    <img src="https://raw.githubusercontent.com/andrestx/PopuGraph/refs/heads/main/logo.png" alt="PopuGraph Logo" class="h-8 w-auto">
+    <div class="text-xl font-bold gradient-text tracking-wider">
+        PopuGraph | GeoInformatica 2026
+    </div>
+</div>
+                <nav class="hidden md:flex space-x-8">
+                    <a href="#simulare" class="text-slate-300 hover:text-white transition-colors font-medium">Simulare</a>
+                    <a href="#joc" class="text-slate-300 hover:text-white transition-colors font-medium">Joc</a>
+                    <a href="#harta" class="text-slate-300 hover:text-white transition-colors font-medium">Hărți</a>
+                    <a href="#quiz" class="text-slate-300 hover:text-white transition-colors font-medium">Quiz</a>
+                </nav>
+            </div>
+        </header>
+
+        <section class="min-h-screen flex items-center justify-center px-6 py-12 md:py-0">
+            <div class="container mx-auto text-center max-w-4xl">
+                <div class="glassmorphism rounded-2xl p-8 md:p-12 mb-8 gradient-border">
+                    <h1 class="text-4xl md:text-6xl font-bold mb-6 gradient-text">
+                        Analiza Demografică a Viitorului
+                    </h1>
+                    <p class="text-xl md:text-2xl text-slate-300 mb-10 max-w-3xl mx-auto">
+                        Explorează dinamica populației prin simulări, jocuri și vizualizări 3D.
+                    </p>
+                    <a href="#features" class="gradient-button px-8 py-4 rounded-full font-bold text-lg inline-block">
+                        Descoperă Proiectul <i class="fas fa-arrow-down ml-2"></i>
+                    </a>
+                </div>
+                
+                <div class="flex justify-center space-x-4 text-slate-400">
+                    <div class="text-center">
+                        <div class="text-2xl font-bold gradient-text">4</div>
+                        <div class="text-sm">Module</div>
+                    </div>
+                    <div class="border-l border-slate-700"></div>
+                    <div class="text-center">
+                        <div class="text-2xl font-bold gradient-text">3D</div>
+                        <div class="text-sm">Vizualizări</div>
+                    </div>
+                    <div class="border-l border-slate-700"></div>
+                    <div class="text-center">
+                        <div class="text-2xl font-bold gradient-text">2100</div>
+                        <div class="text-sm">Proiecție</div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="features" class="py-20 px-6 md:px-12">
+            <div class="container mx-auto">
+                <h2 class="text-3xl md:text-4xl font-bold text-center mb-16 gradient-text">Demografia Interactivă</h2>
+                
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
+                    <!-- CARDURILE -->
+                    <div id="simulare-card" class="glassmorphism rounded-xl p-6 card-hover">
+                        <div class="w-16 h-16 rounded-full flex items-center justify-center mb-6 mx-auto gradient-border">
+                            <i class="fas fa-chart-line text-2xl gradient-text"></i>
+                        </div>
+                        <h3 class="text-xl font-bold mb-4 text-center">Simulator Viitor</h3>
+                        <p class="text-slate-300 mb-6 text-center">
+                            Modelează variabilele demografice și vezi proiecția în anul 2100.
+                        </p>
+                        <div class="text-center">
+                            <button onclick="toggleSimulator(true)" class="gradient-button px-6 py-2 rounded-full text-sm inline-block">
+                                <i class="fas fa-play-circle mr-2"></i> Demo
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <!-- JOC -->
+                    <div id="joc" class="glassmorphism rounded-xl p-6 card-hover">
+                        <div class="w-16 h-16 rounded-full flex items-center justify-center mb-6 mx-auto gradient-border">
+                            <i class="fas fa-city text-2xl gradient-text"></i>
+                        </div>
+                        <h3 class="text-xl font-bold mb-4 text-center">City Manager</h3>
+                        <p class="text-slate-300 mb-6 text-center">
+                            Gestionează un oraș și balanța dintre generații într-un joc de strategie.
+                        </p>
+                        <div class="text-center">
+                            <button onclick="toggleGame(true)" class="gradient-button px-6 py-2 rounded-full text-sm inline-block">
+                                <i class="fas fa-play-circle mr-2"></i> Joacă
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- HARTA -->
+                    <div id="harta" class="glassmorphism rounded-xl p-6 card-hover">
+                        <div class="w-16 h-16 rounded-full flex items-center justify-center mb-6 mx-auto gradient-border">
+                            <i class="fas fa-globe-europe text-2xl gradient-text"></i>
+                        </div>
+                        <h3 class="text-xl font-bold mb-4 text-center">Harta 3D</h3>
+                        <p class="text-slate-300 mb-6 text-center">
+                            Vizualizare spațială a piramidei vârstelor pe județele României.
+                        </p>
+                        <div class="text-center">
+                            <button onclick="toggleMap(true)" class="gradient-button px-6 py-2 rounded-full text-sm inline-block">
+                                <i class="fas fa-play-circle mr-2"></i> Explorează
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- TEST -->
+                    <div id="quiz-card" class="glassmorphism rounded-xl p-6 card-hover">
+                        <div class="w-16 h-16 rounded-full flex items-center justify-center mb-6 mx-auto gradient-border">
+                            <i class="fas fa-question-circle text-2xl gradient-text"></i>
+                        </div>
+                        <h3 class="text-xl font-bold mb-4 text-center">Quiz Demografic</h3>
+                        <p class="text-slate-300 mb-6 text-center">
+                            Testează-ți cunoștințele despre formele piramidelor vârstelor.
+                        </p>
+                        <div class="text-center">
+                            <button onclick="toggleQuiz(true)" class="gradient-button px-6 py-2 rounded-full text-sm inline-block">
+                                <i class="fas fa-play-circle mr-2"></i> Începe
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <footer class="glassmorphism mt-12 py-8 px-6">
+            <div class="container mx-auto text-center">
+                <p class="text-slate-300">
+                    Proiect realizat pentru Concursul GeoInformatica | Clasa a X-a
+                </p>
+                <div class="mt-4 text-sm text-slate-400">
+                    PopuGraph | &copy; 2026 Demografia Interactivă | Resursă educațională
+                </div>
+            </div>
+        </footer>
+    </div>
+
+    <!-- SIMULATOR; OBIECT: EXPLORARE DATE -->
+    <section id="simulator-container" class="hidden min-h-screen pt-12 px-4 md:px-8 relative z-10 pb-12">
+        <div class="container mx-auto">
+            <button onclick="toggleSimulator(false)" class="mb-6 flex items-center text-slate-400 hover:text-white transition-colors bg-slate-800 px-4 py-2 rounded-lg">
+                <i class="fas fa-arrow-left mr-2"></i> Înapoi la Meniu
+            </button>
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+                <div class="lg:col-span-8 glassmorphism rounded-xl p-6 border border-slate-700/50 flex flex-col">
+                    <div class="flex justify-between items-center mb-4">
+                        <h3 class="text-2xl font-bold gradient-text">Piramida Vârstelor: România</h3>
+                        <span id="current-year-display" class="text-3xl font-bold text-white">2024</span>
+                    </div>
+                    <div class="relative flex-grow min-h-[400px]">
+                        <canvas id="populationChart"></canvas>
+                    </div>
+                </div>
+                <div class="lg:col-span-4 space-y-6">
+                    <div class="glassmorphism rounded-xl p-6 border-l-4 border-cyan-400">
+                        <h4 class="text-lg font-semibold text-slate-300 mb-2">Populație Totală (Est.)</h4>
+                        <div id="total-pop-display" class="text-3xl font-bold text-white">19,05 Mil.</div>
+                        <div class="text-sm text-slate-400 mt-1">
+                            <i class="fas fa-venus-mars mr-1"></i> Raport M/F: <span id="gender-ratio">0.95</span>
+                        </div>
+                    </div>
+                    <div class="glassmorphism rounded-xl p-6">
+                        <h4 class="text-xl font-bold mb-6 text-white"><i class="fas fa-sliders-h mr-2"></i>Parametrii Demografici</h4>
+                        <div class="mb-8">
+                            <div class="flex justify-between mb-2">
+                                <label class="text-slate-300">Anul Simulării</label>
+                                <span class="text-cyan-400 font-bold" id="year-val">2024</span>
+                            </div>
+                            <input type="range" id="year-slider" min="2024" max="2100" value="2024" class="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-cyan-500">
+                        </div>
+                        <div class="mb-8">
+                            <div class="flex justify-between mb-2">
+                                <label class="text-slate-300">Rata Fertilității</label>
+                                <span class="text-purple-400 font-bold" id="fertility-val">1.6</span>
+                            </div>
+                            <input type="range" id="fertility-slider" min="0.5" max="3.5" step="0.1" value="1.6" class="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-purple-500">
+                            <p class="text-xs text-slate-500 mt-2">Media copiilor născuți de o femeie.</p>
+                        </div>
+                        <div class="mb-6">
+                            <div class="flex justify-between mb-2">
+                                <label class="text-slate-300">Sold Migrație (Net)</label>
+                                <span class="text-magenta-400 font-bold" id="migration-val">-15k</span>
+                            </div>
+                            <input type="range" id="migration-slider" min="-100" max="100" step="5" value="-15" class="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-pink-500">
+                            <p class="text-xs text-slate-500 mt-2">Mii de persoane pe an (Negativ = Emigrare).</p>
+                        </div>
+                        <button id="reset-sim" class="w-full py-2 rounded-lg border border-slate-600 text-slate-300 hover:bg-slate-800 transition-colors">Resetează Parametrii</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+	
+	    <!-- TEST -->
+
+<section id="quiz-container" class="hidden min-h-screen pt-12 px-4 md:px-8 relative z-10 pb-12">
+    <div class="container mx-auto max-w-5xl">
+        <button onclick="toggleQuiz(false)" class="mb-6 flex items-center text-slate-400 hover:text-white transition-colors bg-slate-800 px-4 py-2 rounded-lg">
+            <i class="fas fa-arrow-left mr-2"></i> Înapoi la Meniu
+        </button>
+
+        <div class="glassmorphism rounded-xl p-6 md:p-8">
+            <h2 class="text-3xl font-bold gradient-text mb-6 text-center">Quiz: Recunoaște piramida</h2>
+            
+            <div id="quiz-active" class="block">
+                <div id="question-text" class="text-xl text-white mb-8 text-center font-medium"></div>
+				<div id="question-image-container" class="flex justify-center mb-6 hidden">
+    <img id="question-image" src="" alt="Imagine ilustrativă" class="rounded-lg max-h-48 object-cover border-2 border-purple-500">
+</div>
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+                    <div id="opt0" class="quiz-option glassmorphism p-4 rounded-xl flex flex-col items-center">
+                        <div class="country-title text-lg font-bold gradient-text mb-1" id="country0">Mexic</div>
+                        <canvas id="pyramid-opt0" class="pyramid-canvas w-full" style="height: 250px; max-height: 250px;"></canvas> <!-- înălțime fixă 250px -->
+                    </div>
+                    <div id="opt1" class="quiz-option glassmorphism p-4 rounded-xl flex flex-col items-center">
+                        <div class="country-title text-lg font-bold gradient-text mb-1" id="country1">Suedia</div>
+                        <canvas id="pyramid-opt1" class="pyramid-canvas w-full" style="height: 250px; max-height: 250px;"></canvas>
+                    </div>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span id="quiz-counter" class="text-slate-400"></span>
+                    <button id="next-question" class="gradient-button px-6 py-2 rounded-full text-sm hidden" disabled>Următoarea</button>
+                </div>
+            </div>
+
+            <div id="quiz-recap" class="hidden">
+                <h3 class="text-2xl font-bold text-white mb-4">Întrebări greșite - învață din explicații:</h3>
+                <div id="wrong-list" class="space-y-4 mb-6"></div>
+                <button onclick="restartQuiz()" class="gradient-button px-6 py-2 rounded-full">Încearcă din nou</button>
+            </div>
+        </div>
+    </div>
+</section>
+
+
+	
+<!-- JOC <3 -->
+<section id="game-container" class="hidden min-h-screen pt-12 px-4 md:px-8 relative z-10 pb-12">
+    <div id="game-instructions-modal" class="fixed inset-0 flex items-center justify-center z-50 hidden" style="background: rgba(0,0,0,0.7); backdrop-filter: blur(4px);">
+        <div class="glassmorphism max-w-md w-full mx-4 p-6 rounded-xl border border-purple-500 shadow-2xl transform transition-all animate-fade-in-up">
+            <div class="flex justify-between items-start mb-4">
+                <h3 class="text-2xl font-bold gradient-text">Bine ai venit, primar!</h3>
+                <button id="close-instructions" class="text-slate-400 hover:text-white text-xl">&times;</button>
+            </div>
+            <div class="space-y-4 text-slate-300">
+                <p><i class="fas fa-home mr-2 text-blue-400"></i><strong>Construiește:</strong> selectează o clădire (casă, fabrică, parc) și CLICK pe sol.</p>
+                <p><i class="fas fa-arrow-up mr-2 text-purple-400"></i><strong>Upgrade:</strong> click pe o clădire existentă pentru a o îmbunătăți (costă 50% din preț).</p>
+                <p><i class="fas fa-forward mr-2 text-green-400"></i><strong>Luna următoare:</strong> primești venituri, plătești costuri și pot apărea evenimente aleatorii.</p>
+                <p><i class="fas fa-expand-alt mr-2 text-yellow-400"></i><strong>Extinde orașul:</strong> cumpără teren nou pentru a mări grila.</p>
+                <p><i class="fas fa-trophy mr-2 text-yellow-400"></i><strong>Victorie:</strong> 15 clădiri, 500 populație și 10.000$ în bancă.</p>
+            </div>
+            <button id="start-game-btn" class="gradient-button w-full mt-6 py-2 rounded-lg">Start joacă!</button>
+        </div>
+    </div>
+
+    <div class="container mx-auto">
+        <button onclick="toggleGame(false)" class="mb-6 flex items-center text-slate-400 hover:text-white transition-colors bg-slate-800 px-4 py-2 rounded-lg">
+            <i class="fas fa-arrow-left mr-2"></i> Înapoi la Meniu
+        </button>
+        
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <div class="lg:col-span-2 space-y-6">
+                <!-- ORAS -->
+                <div class="glassmorphism rounded-xl p-4 relative" style="height: 450px;">
+                    <div class="absolute top-3 left-3 z-10 flex gap-2">
+                        <div class="bg-slate-800 bg-opacity-70 rounded-lg px-3 py-1 text-sm">Luna <span id="game-month" class="text-white font-bold">1</span></div>
+                        <div class="bg-slate-800 bg-opacity-70 rounded-lg px-3 py-1 text-sm"><span id="game-buildings-count" class="text-white font-bold">0</span> clădiri</div>
+                    </div>
+                    <div id="city-3d-container" style="width: 100%; height: 100%; border-radius: 0.75rem; overflow: hidden;"></div>
+                </div>
+                
+                <!-- BUTOANE ACTIUNI -->
+                <div class="glassmorphism rounded-xl p-6">
+                    <div class="flex flex-wrap gap-2 mb-4">
+                        <button id="buy-house" class="bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded-lg transition-all"><i class="fas fa-home mr-2"></i>Casă (500$)</button>
+                        <button id="buy-factory" class="bg-orange-500 hover:bg-orange-600 text-white px-4 py-2 rounded-lg transition-all"><i class="fas fa-industry mr-2"></i>Fabrică (1200$)</button>
+                        <button id="buy-park" class="bg-green-500 hover:bg-green-600 text-white px-4 py-2 rounded-lg transition-all"><i class="fas fa-tree mr-2"></i>Parc (300$)</button>
+                    </div>
+                    
+                    <div class="flex flex-wrap gap-2 mb-4">
+                        <button id="next-month" class="gradient-button px-4 py-2 rounded-lg text-sm"><i class="fas fa-forward mr-2"></i>Luna următoare</button>
+                        <button id="collect-taxes" class="bg-yellow-500 hover:bg-yellow-600 text-white px-4 py-2 rounded-lg text-sm transition-all"><i class="fas fa-coins mr-2"></i>Colectează taxe (x2)</button>
+                        <button id="expand-city" class="bg-purple-500 hover:bg-purple-600 text-white px-4 py-2 rounded-lg text-sm transition-all"><i class="fas fa-expand-alt mr-2"></i>Extinde orașul</button>
+                    </div>
+                    
+                    <p class="text-xs text-slate-400">Click pe sol pentru a construi clădirea selectată. Click pe o clădire existentă pentru a o îmbunătăți (50% din preț).</p>
+                </div>
+                
+                <!-- EVENIMENTE -->
+                <div class="glassmorphism rounded-xl p-6">
+                    <h4 class="text-lg font-semibold text-white mb-3"><i class="fas fa-bolt mr-2 text-yellow-400"></i>Evenimente recente</h4>
+                    <div id="events-list" class="space-y-2 max-h-32 overflow-y-auto pr-2 text-sm">
+                        <div class="text-slate-400">Bun venit în oraș! Alege o clădire pentru a începe.</div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="space-y-6">
+                <!-- RESURSE -->
+                <div class="glassmorphism rounded-xl p-6 border-l-4 border-yellow-400">
+                    <h3 class="text-xl font-bold text-white mb-4">Bugetul orașului</h3>
+                    <div class="space-y-3">
+                        <div class="flex justify-between">
+                            <span><i class="fas fa-coins mr-2 text-yellow-400"></i>Bani:</span>
+                            <span id="game-money" class="font-bold text-yellow-400">5000</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span><i class="fas fa-users mr-2 text-blue-400"></i>Populație:</span>
+                            <span id="game-pop" class="font-bold text-blue-400">0</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span><i class="fas fa-chart-line mr-2 text-green-400"></i>Venit lunar:</span>
+                            <span id="monthly-income" class="font-bold text-green-400">0</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span><i class="fas fa-tools mr-2 text-red-400"></i>Cost întreținere:</span>
+                            <span id="maintenance-cost" class="font-bold text-red-400">0</span>
+                        </div>
+                        <div class="flex justify-between pt-2 border-t border-slate-600">
+                            <span><i class="fas fa-balance-scale mr-2"></i>Balanță lunară:</span>
+                            <span id="net-balance" class="font-bold text-purple-400">0</span>
+                        </div>
+                    </div>
+                    
+                    <!-- UPGRADE -->
+                    <div class="mt-4">
+                        <div class="flex justify-between text-xs text-slate-400 mb-1">
+                            <span>Dimensiune oraș</span>
+                            <span id="city-size">4x4</span>
+                        </div>
+                    </div>
+                    
+                    <!-- PROGRES -->
+                    <div class="mt-4">
+                        <div class="flex justify-between text-xs text-slate-400 mb-1">
+                            <span><i class="fas fa-trophy mr-1 text-yellow-400"></i>Progres spre victorie</span>
+                            <span id="victory-progress">0/3</span>
+                        </div>
+                        <div class="w-full bg-slate-700 rounded-full h-2">
+                            <div id="victory-bar" class="bg-yellow-400 h-2 rounded-full" style="width: 0%"></div>
+                        </div>
+                        <div class="flex justify-between text-xs text-slate-500 mt-1">
+                            <span>15 clădiri</span>
+                            <span>500 pop.</span>
+                            <span>10.000$</span>
+                        </div>
+                    </div>
+                    
+                    <!-- FALIMENT :( -->
+                    <div class="mt-4">
+                        <div class="flex justify-between text-xs text-slate-400 mb-1">
+                            <span>Risc faliment</span>
+                            <span id="bankrupt-risk">0%</span>
+                        </div>
+                        <div class="w-full bg-slate-700 rounded-full h-2">
+                            <div id="bankrupt-bar" class="bg-red-500 h-2 rounded-full" style="width: 0%"></div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- PIRAIDA -->
+                <div class="glassmorphism rounded-xl p-6">
+                    <h4 class="text-lg font-semibold text-white mb-3">Piramida orașului</h4>
+                    <canvas id="game-pyramid" width="300" height="200"></canvas>
+                    <p class="text-xs text-slate-400 mt-4">Casele adaugă tineri, fabricile adaugă adulți, parcurile adaugă vârstnici.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section id="map-container" class="hidden min-h-screen pt-12 px-4 md:px-8 relative z-10 pb-12">
+    <div class="container mx-auto">
+	<div id="country-info-panel" class="glassmorphism rounded-xl p-4 absolute bottom-4 left-4 z-10 hidden" style="max-width: 300px;">
+    <h3 class="text-lg font-bold gradient-text mb-2">Informații țară</h3>
+    <div id="country-info-content" class="text-sm text-slate-300"></div>
+</div>
+        <button onclick="toggleMap(false)" class="mb-6 flex items-center text-slate-400 hover:text-white transition-colors bg-slate-800 px-4 py-2 rounded-lg">
+            <i class="fas fa-arrow-left mr-2"></i> Înapoi la Meniu
+        </button>
+        <div class="glassmorphism rounded-xl p-4" style="height: 70vh;">
+            <div id="globe-container" style="width: 100%; height: 100%;"></div>
+        </div>
+<div class="mt-4 text-slate-400 text-center border-t border-slate-700 pt-3">
+    <p class="text-xs">* Datele demografice afișate sunt estimări pentru anul 2024 și pot prezenta o marjă de eroare de ±2-5% în funcție de sursă și metodologia de colectare.</p>
+    <p class="text-xs text-slate-500 mt-2">🌍 Vizualizări 3D: <a href="https://threejs.org/" target="_blank" class="text-purple-300 hover:underline">Three.js</a> & <a href="https://github.com/vastur/three-globe" target="_blank" class="text-purple-300 hover:underline">three-globe</a> (MIT) • Grafice: <a href="https://www.chartjs.org/" target="_blank" class="text-purple-300 hover:underline">Chart.js</a></p>
+</div>    </div>
+</section>
+
+    <script>
+        // ==================== BACKGROUND ====================
+        document.addEventListener('DOMContentLoaded', function() {
+            const canvas = document.getElementById('constellation-canvas');
+            const ctx = canvas.getContext('2d');
+            
+            function resizeCanvas() {
+                canvas.width = window.innerWidth;
+                canvas.height = window.innerHeight;
+            }
+            resizeCanvas();
+            window.addEventListener('resize', resizeCanvas);
+            
+            class Particle {
+                constructor() {
+                    this.x = Math.random() * canvas.width;
+                    this.y = Math.random() * canvas.height;
+                    this.vx = (Math.random() - 0.5) * 0.3;
+                    this.vy = (Math.random() - 0.5) * 0.3;
+                    this.radius = Math.random() * 1.2 + 0.3;
+                    this.color = `rgba(148, 163, 184, ${Math.random() * 0.5 + 0.2})`;
+                }
+                update() {
+                    this.x += this.vx;
+                    this.y += this.vy;
+                    if (this.x < 0 || this.x > canvas.width) this.vx *= -1;
+                    if (this.y < 0 || this.y > canvas.height) this.vy *= -1;
+                }
+                draw() {
+                    ctx.beginPath();
+                    ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                    ctx.fillStyle = this.color;
+                    ctx.fill();
+                }
+            }
+            
+            const particles = [];
+            const particleCount = Math.min(100, Math.floor((canvas.width * canvas.height) / 15000));
+            for (let i = 0; i < particleCount; i++) particles.push(new Particle());
+            
+            function animate() {
+                ctx.fillStyle = 'rgba(11, 15, 25, 0.1)';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                
+                particles.forEach(p => { p.update(); p.draw(); });
+                
+                for (let i = 0; i < particles.length; i++) {
+                    for (let j = i + 1; j < particles.length; j++) {
+                        const dx = particles[i].x - particles[j].x;
+                        const dy = particles[i].y - particles[j].y;
+                        const dist = Math.sqrt(dx*dx + dy*dy);
+                        if (dist < 150) {
+                            ctx.beginPath();
+                            ctx.moveTo(particles[i].x, particles[i].y);
+                            ctx.lineTo(particles[j].x, particles[j].y);
+                            ctx.strokeStyle = `rgba(148, 163, 184, ${(1 - dist/150) * 0.15})`;
+                            ctx.stroke();
+                        }
+                    }
+                }
+                requestAnimationFrame(animate);
+            }
+            animate();
+        });
+
+// ==================== VIEWS ====================
+const landingView = document.getElementById('landing-view');
+const simulatorContainer = document.getElementById('simulator-container');
+const quizContainer = document.getElementById('quiz-container');
+const gameContainer = document.getElementById('game-container');
+const mapContainer = document.getElementById('map-container');
+
+window.toggleSimulator = function(show) {
+    landingView.classList.toggle('hidden', show);
+    simulatorContainer.classList.toggle('hidden', !show);
+    if(show && window.myChart) {
+        setTimeout(() => window.myChart.resize(), 100);
+    }
+};
+
+window.toggleQuiz = function(show) {
+    landingView.classList.toggle('hidden', show);
+    quizContainer.classList.toggle('hidden', !show);
+    if(show) initQuiz();
+};
+
+window.toggleGame = function(show) {
+    landingView.classList.toggle('hidden', show);
+    gameContainer.classList.toggle('hidden', !show);
+    if (show) {
+        initGame();
+        if (!gameInstructionsShown) {
+            showGameInstructions();
+        }
+    }
+};
+
+window.toggleMap = function(show) {
+    landingView.classList.toggle('hidden', show);
+    mapContainer.classList.toggle('hidden', !show);
+    if(show) initGlobe();
+};
+
+// Funcții pentru popup
+function showGameInstructions() {
+    const modal = document.getElementById('game-instructions-modal');
+    modal.classList.remove('hidden');
+}
+
+function hideGameInstructions() {
+    const modal = document.getElementById('game-instructions-modal');
+    modal.classList.add('hidden');
+    gameInstructionsShown = true;
+}
+
+// ==================== HEADER ====================
+document.addEventListener('DOMContentLoaded', function() {
+    const closeBtn = document.getElementById('close-instructions');
+    const startBtn = document.getElementById('start-game-btn');
+    if (closeBtn) closeBtn.addEventListener('click', hideGameInstructions);
+    if (startBtn) startBtn.addEventListener('click', hideGameInstructions);
+    
+    const navLinks = document.querySelectorAll('nav a');
+    navLinks.forEach(link => {
+        link.addEventListener('click', function(e) {
+            e.preventDefault();
+            
+            const href = this.getAttribute('href');
+            
+            landingView.classList.remove('hidden');
+            simulatorContainer.classList.add('hidden');
+            quizContainer.classList.add('hidden');
+            gameContainer.classList.add('hidden');
+            mapContainer.classList.add('hidden');
+            
+            if (href === '#simulare') {
+                toggleSimulator(true);
+            } else if (href === '#joc') {
+                toggleGame(true);
+            } else if (href === '#harta') {
+                toggleMap(true);
+            } else if (href === '#quiz') {
+                toggleQuiz(true);
+            }
+            
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+    });
+    
+    const discoverBtn = document.querySelector('a[href="#features"]');
+    if (discoverBtn) {
+        discoverBtn.addEventListener('click', function(e) {
+            e.preventDefault();
+            document.getElementById('features').scrollIntoView({ behavior: 'smooth' });
+        });
+    }
+});
+        // ==================== SIMULATOR ====================
+const ageGroups = ['0-4', '5-9', '10-14', '15-19', '20-24', '25-29', '30-34', '35-39', '40-44', '45-49', '50-54', '55-59', '60-64', '65-69', '70-74', '75-79', '80-84', '85+'];
+
+// Date oficiale INS 2024 - populația după domiciliu la 1 ianuarie 2024
+// Sursa: Institutul Național de Statistică - Comunicat de presă nr. 108/4 aprilie 2024
+// Populație totală: 21.833.200 persoane
+// Feminin: 11.181.200 (51.2%), Masculin: 10.652.100 (48.8%)
+
+// Valori în mii de persoane - calculate pe baza structurii pe vârste publicate de INS
+// Grupa 45-49 ani are cea mai mare pondere (8.6% din total)
+
+const mortalityRates = [
+0.002,0.001,0.001,0.001,
+0.001,0.001,0.002,0.003,
+0.004,0.006,0.01,0.015,
+0.025,0.04,0.07,0.12,
+0.2,0.35
+];
+
+function applyMortality(pop){
+    return pop.map((v,i)=> v * (1 - mortalityRates[i]));
+}
+
+function agePopulation(pop){
+    const newPop = Array(pop.length).fill(0);
+
+    for(let i=pop.length-1;i>0;i--){
+        const move = pop[i-1] * 0.2;
+        const stay = pop[i] * 0.8;
+        newPop[i] = move + stay;
+    }
+
+    newPop[0] = pop[0] * 0.8;
+    return newPop;
+}
+
+function calculateBirths(females,fertility){
+
+    const fertileWomen =
+        females[4] +
+        females[5] +
+        females[6] +
+        females[7];
+
+    const births = fertileWomen * (fertility / 35);
+
+    return births;
+}
+
+function applyMigration(pop,migration){
+
+    const weights = [
+        0.02,0.02,0.03,0.05,
+        0.15,0.2,0.2,0.15,
+        0.1,0.05,0.02,0.01,
+        0,0,0,0,0,0
+    ];
+
+    return pop.map((v,i)=> v + migration * weights[i]);
+}
+
+const initialMales = [
+    -480, // 0-4 ani: 4.4% * 10.652.100 / 1000 ≈ 469 mii (rotunjit 480)
+    -520, // 5-9 ani: 4.9% ≈ 522 mii (rotunjit 520)
+    -530, // 10-14 ani: 5.0% ≈ 533 mii (rotunjit 530)
+    -550, // 15-19 ani: 5.2% ≈ 554 mii (rotunjit 550)
+    -560, // 20-24 ani: estimat pe baza tendințelor
+    -620, // 25-29 ani
+    -710, // 30-34 ani
+    -790, // 35-39 ani
+    -890, // 40-44 ani
+    -960, // 45-49 ani: 9.0% din populația masculină ≈ 959 mii (rotunjit 960)
+    -850, // 50-54 ani
+    -770, // 55-59 ani
+    -680, // 60-64 ani
+    -590, // 65-69 ani
+    -480, // 70-74 ani
+    -350, // 75-79 ani
+    -220, // 80-84 ani
+    -150  // 85+ ani
+];
+
+const initialFemales = [
+    460, // 0-4 ani: 4.4% * 11.181.200 / 1000 ≈ 492 mii (rotunjit 460 - ajustat)
+    500, // 5-9 ani: 4.9% ≈ 548 mii (rotunjit 500 - ajustat)
+    510, // 10-14 ani: 5.0% ≈ 559 mii (rotunjit 510)
+    530, // 15-19 ani: 5.2% ≈ 581 mii (rotunjit 530)
+    540, // 20-24 ani
+    600, // 25-29 ani
+    690, // 30-34 ani
+    770, // 35-39 ani
+    870, // 40-44 ani
+    930, // 45-49 ani: 8.3% din populația feminină ≈ 928 mii (rotunjit 930)
+    830, // 50-54 ani
+    760, // 55-59 ani
+    690, // 60-64 ani
+    620, // 65-69 ani
+    540, // 70-74 ani
+    460, // 75-79 ani
+    350, // 80-84 ani
+    290  // 85+ ani - femeile au speranță de viață mai mare
+];
+
+const ctxChart = document.getElementById('populationChart').getContext('2d');
+
+// Calculează TOTALUL populației pentru afișare
+const totalMalesInitial = initialMales.reduce((sum, val) => sum + Math.abs(val), 0);
+const totalFemalesInitial = initialFemales.reduce((sum, val) => sum + val, 0);
+const totalPopulationInitial = (totalMalesInitial + totalFemalesInitial) / 1000; // în milioane
+
+window.myChart = new Chart(ctxChart, {
+    type: 'bar',
+    data: {
+        labels: ageGroups,
+        datasets: [
+            { 
+                label: 'Bărbați', 
+                data: [...initialMales], 
+                backgroundColor: 'rgba(6, 182, 212, 0.8)',
+                borderRadius: 4, 
+                barPercentage: 0.9 
+            },
+            { 
+                label: 'Femei', 
+                data: [...initialFemales], 
+                backgroundColor: 'rgba(217, 70, 239, 0.8)',
+                borderRadius: 4, 
+                barPercentage: 0.9 
+            }
+        ]
+    },
+    options: {
+        indexAxis: 'y',
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+            title: {
+                display: true,
+                text: 'Structura populației României pe grupe de vârstă (INS 2024)',
+                color: '#e2e8f0',
+                font: { size: 14 }
+            },
+            subtitle: {
+                display: true,
+                text: 'Populație totală: 21,83 milioane locuitori (51,2% femei, 48,8% bărbați)',
+                color: '#94a3b8',
+                font: { size: 12 }
+            },
+            legend: { 
+                labels: { color: '#e2e8f0' } 
+            },
+            tooltip: { 
+                callbacks: { 
+                    label: ctx => ctx.dataset.label + ': ' + Math.abs(ctx.raw) + ' mii persoane' 
+                } 
+            }
+        },
+        scales: {
+            x: { 
+                stacked: true, 
+                grid: { color: 'rgba(148, 163, 184, 0.1)' }, 
+                ticks: { color: '#94a3b8', callback: val => Math.abs(val) + 'k' },
+                title: {
+                    display: true,
+                    text: 'Mii persoane',
+                    color: '#cbd5e1'
+                }
+            },
+            y: { 
+                stacked: true, 
+                grid: { display: false }, 
+                ticks: { color: '#e2e8f0' } 
+            }
+        }
+    }
+});
+
+const yearSlider = document.getElementById('year-slider');
+const fertilitySlider = document.getElementById('fertility-slider');
+const migrationSlider = document.getElementById('migration-slider');
+const resetBtn = document.getElementById('reset-sim');
+
+function updateSimulation(){
+
+    const year = parseInt(yearSlider.value);
+    const fertility = parseFloat(fertilitySlider.value);
+    const migration = parseInt(migrationSlider.value);
+
+    document.getElementById('current-year-display').innerText = year;
+    document.getElementById('year-val').innerText = year;
+    document.getElementById('fertility-val').innerText = fertility;
+    document.getElementById('migration-val').innerText =
+        migration>0? "+"+migration+"k":migration+"k";
+
+    let males = initialMales.map(v=>Math.abs(v));
+    let females = [...initialFemales];
+
+    const yearsPassed = year-2024;
+
+    for(let y=0;y<yearsPassed;y++){
+
+        males = agePopulation(males);
+        females = agePopulation(females);
+
+        const births = calculateBirths(females,fertility);
+
+        males[0]+=births*0.51;
+        females[0]+=births*0.49;
+
+        males = applyMortality(males);
+        females = applyMortality(females);
+
+        males = applyMigration(males,migration/2);
+        females = applyMigration(females,migration/2);
+    }
+
+    window.myChart.data.datasets[0].data =
+        males.map(v=>-v);
+
+    window.myChart.data.datasets[1].data =
+        females;
+
+    window.myChart.update();
+
+    const totalM = males.reduce((a,b)=>a+b,0);
+    const totalF = females.reduce((a,b)=>a+b,0);
+
+    const total = totalM+totalF;
+
+    document.getElementById("total-pop-display").innerText =
+        (total/1000).toFixed(2)+" Mil.";
+
+    document.getElementById("gender-ratio").innerText =
+        (totalM/totalF).toFixed(2);
+}
+
+yearSlider.addEventListener('input', updateSimulation);
+fertilitySlider.addEventListener('input', updateSimulation);
+migrationSlider.addEventListener('input', updateSimulation);
+
+resetBtn.addEventListener('click', () => {
+    yearSlider.value = 2024;
+    fertilitySlider.value = 1.6;
+    migrationSlider.value = -15;
+    updateSimulation();
+});
+
+updateSimulation();
+
+       const pyramidData = {
+    PIR1: {
+        country: 'Mexic',
+    males: [-9.5, -9.0, -8.5, -8.0, -7.5, -7.0, -6.5, -6.0, -5.5, -5.0, -4.5, -4.0, -3.5, -3.0, -2.5, -2.0, -1.5, -1.0],
+    females: [9.0, 8.6, 8.2, 7.8, 7.3, 6.9, 6.4, 6.0, 5.6, 5.1, 4.6, 4.1, 3.6, 3.1, 2.6, 2.1, 1.6, 1.1]
+    },
+    PIR2: {
+        country: 'Suedia',
+    males: [-2.5, -3.8, -3.8, -3.5, -3.6, -4.0, -4.2, -4.0, -3.5, -3.3, -3.0, -2.8, -2.4, -2.1, -1.8, -1.2, -0.7, -0.3],
+    females: [2.4, 3.5, 3.6, 3.4, 3.5, 4.2, 4.4, 3.9, 3.6, 3.4, 3.0, 2.8, 2.4, 2.3, 2.0, 1.5, 1.0, 0.5]
+    },
+	PIR3: {
+        country: 'Statul 1',
+    males: [-2.4, -2.3, -2.1, -1.9, -1.7, -1.5, -1.2, -1.1, -0.9, -0.8, -0.6, -0.5, -0.4, -0.3, -0.2, -0.1, -0.05, -0.05],
+    females: [2.4, 2.3, 2.0, 1.8, 1.6, 1.4, 1.2, 1.1, 0.9, 0.8, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1, 0.05, 0.05]
+    },
+	PIR5: {
+        country: 'Statul 3',
+    males: [-13.2, -14.5, -15.8, -17.2, -18.8, -19.5, -17.8, -15.5, -13.5, -11.5, -9.5, -7.5, -5.8, -4.2, -3.0, -1.8, -0.9, -0.4],
+    females: [12.8, 14.0, 15.3, 16.8, 18.2, 18.9, 17.2, 15.0, 13.0, 11.2, 9.4, 7.8, 6.2, 4.5, 3.4, 2.2, 1.3, 0.7]
+    },
+	PIR6: {
+        country: 'Statul 4',
+    males: [-8.0, -8.2, -8.1, -7.5, -6.9, -6.1, -5.4, -4.4, -3.4, -2.7, -2.5, -2.3, -2.1, -1.5, -1.1, -0.7, -0.5, -0.4],
+    females: [7.9, 8.1, 8.0, 7.4, 6.8, 6.0, 5.2, 4.3, 3.3, 2.6, 2.4, 2.3, 2.0, 1.4, 1.0, 0.8, 0.6, 0.5]
+    },
+	PIR7: {
+        country: 'Statul 5',
+    males: [-8.1, -8.3, -8.5, -8.1, -7.6, -6.5, -5.6, -4.3, -2.8, -2.1, -2.4, -2.1, -1.8, -1.4, -1.0, -0.6, -0.4, -0.4],
+    females: [8.0, 8.2, 8.4, 8.0, 7.5, 6.4, 5.5, 4.2, 2.7, 2.0, 2.3, 2.0, 1.7, 1.3, 0.9, 0.5, 0.3, 0.5]
+    },
+	PIR8: {
+        country: 'Statul A',
+    males: [-8.2, -7.5, -6.3, -5.2, -4.4, -3.6, -2.8, -2.2, -1.8, -1.5, -1.3, -1.1, -0.9, -0.7, -0.5, -0.3, -0.2, -0.1],
+    females: [8.1, 7.3, 6.2, 5.3, 4.5, 3.7, 3.0, 2.4, 2.0, 1.7, 1.5, 1.3, 1.1, 0.8, 0.6, 0.4, 0.2, 0.1]
+    },
+	PIR9: {
+        country: 'Statul B',
+    males: [-2.8, -3.1, -3.4, -3.4, -3.2, -3.6, -3.9, -4.5, -4.9, -4.4, -3.9, -3.9, -4.7, -4.6, -3.8, -2.8, -1.9, -1.5],
+    females: [2.7, 3.0, 3.3, 3.3, 3.1, 3.5, 3.8, 4.4, 4.8, 4.2, 3.8, 3.8, 4.6, 4.6, 4.2, 3.5, 2.9, 2.8]
+    },
+    PIR4: {
+        country: 'Statul 2',
+    males: [-2.8, -2.9, -3.1, -3.3, -3.2, -3.5, -4.2, -4.8, -4.9, -4.1, -3.9, -3.8, -4.9, -4.2, -3.5, -2.8, -1.9, -1.8],
+    females: [2.7, 2.8, 2.9, 3.0, 3.1, 3.6, 4.0, 4.6, 4.8, 4.1, 3.8, 3.9, 5.0, 4.4, 4.0, 3.5, 2.8, 3.2]
+    }
+};
+
+        const quizQuestions = [
+            {
+                id: 1,
+                question: "Flancuri convexe, cu pondere mare a adulților",
+                options: ['PIR1', 'PIR2'],
+                correct: 'PIR2',
+                explanation: 'Flancurile convexe arată că grupele de vârstă adulte (aprox. 20–60 ani) sunt mai numeroase decât cele tinere și vârstnice.'
+            },
+			{
+                id: 2,
+                question: "Tip demografic modern",
+                options: ['PIR4', 'PIR3'],
+                correct: 'PIR4',
+                explanation: 'Tipul demografic modern se caracterizează prin natalitate și mortalitate scăzute, creștere naturală redusă și o pondere ridicată a populației vârstnice.'
+            },
+			{
+                id: 3,
+                question: "Piramidă cu vârf ascuțit?",
+                options: ['PIR1', 'PIR2'],
+                correct: 'PIR1',
+                explanation: 'Vârful ascuțit al piramidei arată o pondere redusă a populației vârstnice, ceea ce indică o speranță de viață mai mică.'
+            },
+			{
+                id: 4,
+                question: "Populație de tip regresiv/grad ridicat de îmbătrânire",
+                options: ['PIR4', 'PIR3'],
+                correct: 'PIR4',
+                explanation: 'Populația de tip regresiv se caracterizează prin natalitate scăzută și pondere mare a populației vârstnice, ceea ce indică un grad ridicat de îmbătrânire demografică.'
+            },
+            {
+                id: 5,
+                question: "Piramidă cu formă de amforă",
+                options: ['PIR2', 'PIR1'],
+                correct: 'PIR2',
+                explanation: 'Piramida cu formă de amforă indică o populație îmbătrânită, caracterizată prin natalitate scăzută, pondere mare a adulților și o creștere a populației vârstnice.'
+            },
+			{
+                id: 6,
+                question: "Flancuri concave cu pondere mare a tinerilor",
+                options: ['PIR3', 'PIR4'],
+                correct: 'PIR3',
+                explanation: 'Flancurile concave și ponderea mare a tinerilor indică o populație tânără, caracterizată prin natalitate ridicată și creștere demografică rapidă.'
+            },
+			{
+                id: 7,
+                question: "Populație de tip progresiv/tânără",
+                options: ['PIR1', 'PIR2'],
+                correct: 'PIR1',
+                explanation: 'Populația de tip progresiv (tânără) se caracterizează prin pondere mare a tinerilor, natalitate ridicată și creștere demografică rapidă.'
+            },
+			{
+                id: 8,
+                question: "Tip demografic tradițional/creștere demografică rapidă",
+                options: ['PIR3', 'PIR4'],
+                correct: 'PIR3',
+                explanation: 'Tipul demografic tradițional se caracterizează prin natalitate ridicată și mortalitate ridicată, ceea ce conduce la o creștere demografică rapidă și o populație predominant tânără.'
+            },
+			{
+                id: 9,
+                question: "Specific fazei I este piramida vârstelor?",
+                options: ['PIR4', 'PIR3'],
+                correct: 'PIR3',
+                explanation: 'Specific fazei I este o piramidă cu bază largă și vârf ascuțit, caracteristică unei populații tradiționale, cu natalitate și mortalitate ridicate.',
+                image: 'https://raw.githubusercontent.com/andrestx/PopuGraph/refs/heads/main/ref1.png'
+			},
+			{
+                id: 10,
+                question: "Specific fazei II este piramida vârstelor?",
+                options: ['PIR4', 'PIR5'],
+                correct: 'PIR5',
+                explanation: 'Specific fazei II este o piramidă cu bază moderat de largă și flancuri încă concave spre vârf, caracteristică unei populații TINERE aflate în creștere rapidă.',
+                image: 'https://raw.githubusercontent.com/andrestx/PopuGraph/refs/heads/main/ref1.png'
+			},
+			{
+                id: 11,
+                question: "Specific fazei III este piramida vârstelor?",
+                options: ['PIR6', 'PIR5'],
+                correct: 'PIR6',
+                explanation: 'Specific fazei III este o piramidă cu flancuri convexe și pondere mare a adulților, caracteristică unei populații care trece de la progresiv (tânăr) la modern (matur).',
+                image: 'https://raw.githubusercontent.com/andrestx/PopuGraph/refs/heads/main/ref1.png'
+			},
+			{
+                id: 12,
+                question: "Specific fazei IV este piramida vârstelor?",
+                options: ['PIR4', 'PIR7'],
+                correct: 'PIR7',
+                explanation: 'Specific fazei IV este o piramidă cu flancuri convexe și vârf relativ larg, caracteristică unei populații moderne, cu natalitate scăzută și pondere mare a adulților și vârstnicilor.',
+                image: 'https://raw.githubusercontent.com/andrestx/PopuGraph/refs/heads/main/ref1.png'
+			},
+			{
+                id: 13,
+                question: "Largire a vârfului si asimetric (proces de îmbătrânire a populației și asimetria sexelor)",
+                options: ['PIR8', 'PIR9'],
+                correct: 'PIR9',
+                explanation: 'Lărgirea vârfului și asimetria indică un proces de îmbătrânire a populației, cu o proporție mare de adulți și bătrâni și diferențe evidente între sexe la vârste înaintate.',
+			},
+			{
+                id: 14,
+                question: "Vârful piramidei ascuțit și simetric (pondere mică a populației vârstnice, proces de intinerire a populației)",
+                options: ['PIR9', 'PIR8'],
+                correct: 'PIR8',
+                explanation: 'Vârful ascuțit și simetric indică o populație tânără, cu pondere mică a vârstnicilor, caracterizată printr-un proces de întinerire a populației.',
+			}
+        ];
+
+        let currentQuizIndex = 0;
+        let userAnswers = [];
+        let pyramidCharts = [];
+
+        function destroyPyramidCharts() {
+            pyramidCharts.forEach(chart => chart.destroy());
+            pyramidCharts = [];
+        }
+
+        function createPyramidChart(canvasId, maleData, femaleData) {
+    const ctx = document.getElementById(canvasId).getContext('2d');
+    
+    const reversedLabels = [...ageGroups].reverse();
+    const reversedMales = [...maleData].reverse();
+    const reversedFemales = [...femaleData].reverse();
+    
+    return new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: reversedLabels,
+            datasets: [
+                { 
+                    label: 'Bărbați', 
+                    data: reversedMales, 
+                    backgroundColor: 'rgba(59, 130, 246, 0.8)',
+                    borderRadius: 4, 
+                    barPercentage: 0.9 
+                },
+                { 
+                    label: 'Femei', 
+                    data: reversedFemales, 
+                    backgroundColor: 'rgba(244, 114, 182, 0.8)',
+                    borderRadius: 4, 
+                    barPercentage: 0.9 
+                }
+            ]
+        },
+        options: {
+            indexAxis: 'y',
+            responsive: true,
+            maintainAspectRatio: false,
+            layout: { padding: { top: 5, bottom: 10, left: 5, right: 5 } },
+            scales: {
+                x: { 
+                    stacked: true, 
+                    grid: { color: 'rgba(148, 163, 184, 0.2)' },
+                    ticks: { color: '#94a3b8', callback: val => Math.abs(val) + '%' },
+                    title: { display: true, text: 'Procent (%)', color: '#cbd5e1' }
+                },
+                y: { 
+                    stacked: true, 
+                    grid: { display: false },
+                    ticks: { color: '#e2e8f0', font: { size: 9 } }
+                }
+            },
+            plugins: { 
+                legend: { labels: { color: '#e2e8f0', font: { size: 11 } } },
+                tooltip: { 
+                    callbacks: { 
+                        label: ctx => ctx.dataset.label + ': ' + Math.abs(ctx.raw) + '%' 
+                    } 
+                }
+            }
+        }
+    });
+}
+        function displayQuestion() {
+    if (currentQuizIndex >= quizQuestions.length) {
+        showRecap();
+        return;
+    }
+    const q = quizQuestions[currentQuizIndex];
+    document.getElementById('question-text').innerText = q.question;
+
+    const imgContainer = document.getElementById('question-image-container');
+    const imgElement = document.getElementById('question-image');
+    
+    if (q.image) {
+        imgElement.src = q.image;
+        imgContainer.classList.remove('hidden');
+    } else {
+        imgContainer.classList.add('hidden');
+    }
+
+    document.getElementById('country0').innerText = pyramidData[q.options[0]].country;
+    document.getElementById('country1').innerText = pyramidData[q.options[1]].country;
+
+    destroyPyramidCharts();
+
+    const opt0Data = pyramidData[q.options[0]];
+    const opt1Data = pyramidData[q.options[1]];
+    pyramidCharts.push(createPyramidChart('pyramid-opt0', opt0Data.males, opt0Data.females));
+    pyramidCharts.push(createPyramidChart('pyramid-opt1', opt1Data.males, opt1Data.females));
+
+    document.querySelectorAll('.quiz-option').forEach(opt => opt.classList.remove('selected-correct', 'selected-wrong'));
+    document.getElementById('quiz-counter').innerText = `Întrebarea ${currentQuizIndex+1} din ${quizQuestions.length}`;
+    document.getElementById('next-question').classList.add('hidden');
+}
+
+        function handleQuizAnswer(selectedIdx) {
+    const q = quizQuestions[currentQuizIndex];
+    const selectedOption = q.options[selectedIdx];
+    const isCorrect = (selectedOption === q.correct);
+    
+    userAnswers.push({ 
+        qId: q.id, 
+        selected: selectedOption, 
+        correct: isCorrect, 
+        explanation: q.explanation, 
+        question: q.question 
+    });
+
+    const optDivs = document.querySelectorAll('.quiz-option');
+    optDivs.forEach(opt => opt.classList.remove('selected-correct', 'selected-wrong'));
+    
+    if (isCorrect) {
+        optDivs[selectedIdx].classList.add('selected-correct');
+    } else {
+        optDivs[selectedIdx].classList.add('selected-wrong');
+        const correctIdx = q.options.findIndex(o => o === q.correct);
+        optDivs[correctIdx].classList.add('selected-correct');
+        
+        showExplanation(q.explanation);
+    }
+
+    const nextBtn = document.getElementById('next-question');
+    nextBtn.classList.remove('hidden');
+    nextBtn.disabled = false;
+    nextBtn.onclick = () => { currentQuizIndex++; displayQuestion(); };
+}
+
+function showExplanation(explanation) {
+    const toast = document.createElement('div');
+    toast.className = 'fixed top-20 left-1/2 transform -translate-x-1/2 glassmorphism border-l-4 border-purple-400 text-white px-6 py-4 rounded-lg shadow-xl z-50 animate-fade-in-up';
+    toast.innerHTML = `
+        <div class="flex items-center">
+            <i class="fas fa-lightbulb text-yellow-400 mr-3 text-xl"></i>
+            <div>
+                <p class="font-bold">Explicație:</p>
+                <p class="text-sm">${explanation}</p>
+            </div>
+        </div>
+    `;
+    
+    document.body.appendChild(toast);
+    
+    setTimeout(() => {
+        toast.classList.add('animate-fade-out-down');
+        setTimeout(() => {
+            if (toast.parentNode) toast.remove();
+        }, 300);
+    }, 4000);
+}
+
+        function showRecap() {
+            document.getElementById('quiz-active').classList.add('hidden');
+            const recapDiv = document.getElementById('quiz-recap');
+            recapDiv.classList.remove('hidden');
+            const wrongList = document.getElementById('wrong-list');
+            wrongList.innerHTML = '';
+            const wrongAnswers = userAnswers.filter(a => !a.correct);
+            if (wrongAnswers.length === 0) {
+                wrongList.innerHTML = '<p class="text-green-400">Felicitări! Ai răspuns corect la toate întrebările!</p>';
+            } else {
+                wrongAnswers.forEach((wa, idx) => {
+                    wrongList.innerHTML += `<div class="glassmorphism p-4 rounded-lg border-l-4 border-red-400"><p class="font-bold text-white">${wa.question}</p><p class="text-sm text-slate-300 mt-1">Ai ales: ${wa.selected}</p><p class="text-sm text-slate-400 mt-1">Explicație: ${wa.explanation}</p></div>`;
+                });
+            }
+        }
+
+        window.restartQuiz = function() { currentQuizIndex = 0; userAnswers = []; document.getElementById('quiz-active').classList.remove('hidden'); document.getElementById('quiz-recap').classList.add('hidden'); displayQuestion(); };
+        function initQuiz() { currentQuizIndex = 0; userAnswers = []; document.getElementById('quiz-active').classList.remove('hidden'); document.getElementById('quiz-recap').classList.add('hidden'); displayQuestion(); }
+        document.getElementById('opt0').addEventListener('click', () => handleQuizAnswer(0));
+        document.getElementById('opt1').addEventListener('click', () => handleQuizAnswer(1));
+
+// ==================== JOC ====================
+let gameMoney = 5000;
+let gameMonth = 1;
+let gamePopulation = { tineri: 0, adulti: 0, varstnici: 0 };
+let selectedBuilding = null;
+let gridSize = 4;
+let grid = [];
+let buildingLevels = {};
+let events = [];
+let gameWon = false;
+let gameInstructionsShown = false;
+
+const buildingPrices = {
+    house: 500,
+    factory: 1200,
+    park: 300
+};
+
+const buildingUpgradePrice = {
+    house: 250,
+    factory: 600,
+    park: 150
+};
+
+const buildingEffects = {
+    house: { tineri: 15, adulti: 5, varstnici: 2, venit: 50, cost: 10, culoare: 0x3b82f6 },
+    factory: { tineri: 5, adulti: 25, varstnici: 0, venit: 150, cost: 40, culoare: 0xf59e0b },
+    park: { tineri: 8, adulti: 8, varstnici: 12, venit: 30, cost: 5, culoare: 0x10b981 }
+};
+
+let scene, camera, renderer, cityGroup, raycaster, mouse;
+
+function initGame() {
+    gameMoney = 5000;
+    gameMonth = 1;
+    gamePopulation = { tineri: 0, adulti: 0, varstnici: 0 };
+    selectedBuilding = null;
+    gridSize = 4;
+    grid = Array(gridSize).fill().map(() => Array(gridSize).fill(null));
+    buildingLevels = {};
+    events = [];
+    gameWon = false;
+    
+    initThree();
+    
+    updateGameUI();
+    updateGamePyramid();
+    addEvent("Jocul a început. Alege o clădire și click pe sol pentru a construi!");
+}
+
+function initThree() {
+    const container = document.getElementById('city-3d-container');
+    
+    scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0b0f19);
+    
+    camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.1, 1000);
+    camera.position.set(8, 6, 8);
+    camera.lookAt(0, 0, 0);
+    
+    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+    renderer.setSize(container.clientWidth, container.clientHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.innerHTML = '';
+    container.appendChild(renderer.domElement);
+    
+    const ambientLight = new THREE.AmbientLight(0x404060);
+    scene.add(ambientLight);
+    
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1);
+    dirLight.position.set(5, 10, 7);
+    dirLight.castShadow = true;
+    dirLight.receiveShadow = true;
+    dirLight.shadow.mapSize.width = 1024;
+    dirLight.shadow.mapSize.height = 1024;
+    const d = 10;
+    dirLight.shadow.camera.left = -d;
+    dirLight.shadow.camera.right = d;
+    dirLight.shadow.camera.top = d;
+    dirLight.shadow.camera.bottom = -d;
+    dirLight.shadow.camera.near = 1;
+    dirLight.shadow.camera.far = 15;
+    scene.add(dirLight);
+    
+    const groundGeometry = new THREE.PlaneGeometry(gridSize * 2, gridSize * 2);
+    const groundMaterial = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8, metalness: 0.2 });
+    const ground = new THREE.Mesh(groundGeometry, groundMaterial);
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.y = -0.5;
+    ground.receiveShadow = true;
+    scene.add(ground);
+    
+    const gridHelper = new THREE.GridHelper(gridSize * 2, gridSize, 0x4b5563, 0x2d3748);
+    gridHelper.position.y = -0.49;
+    scene.add(gridHelper);
+    
+    cityGroup = new THREE.Group();
+    scene.add(cityGroup);
+    
+    raycaster = new THREE.Raycaster();
+    mouse = new THREE.Vector2();
+    
+    renderer.domElement.addEventListener('click', onThreeClick);
+    
+    function animate() {
+        requestAnimationFrame(animate);
+        renderer.render(scene, camera);
+    }
+    animate();
+}
+
+function onThreeClick(event) {
+    const container = document.getElementById('city-3d-container');
+    const rect = container.getBoundingClientRect();
+    
+    mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+    mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+    
+    raycaster.setFromCamera(mouse, camera);
+    
+    const intersects = raycaster.intersectObjects(cityGroup.children, true);
+    
+    if (intersects.length > 0) {
+        const object = intersects[0].object;
+        if (object.userData && object.userData.building) {
+            handleBuildingClick(object.userData.row, object.userData.col, object.userData.building);
+        }
+        return;
+    }
+    
+    const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0.5); // planul solului (y = -0.5)
+    const target = new THREE.Vector3();
+    if (raycaster.ray.intersectPlane(groundPlane, target)) {
+        const col = Math.floor((target.x + gridSize) / 2);
+        const row = Math.floor((target.z + gridSize) / 2);
+        
+        if (row >= 0 && row < gridSize && col >= 0 && col < gridSize) {
+            if (selectedBuilding && grid[row][col] === null) {
+                addBuilding(row, col, selectedBuilding);
+            } else if (!selectedBuilding) {
+                addEvent("Selectează mai întâi un tip de clădire!");
+            } else if (grid[row][col] !== null) {
+                addEvent("Celula este deja ocupată!");
+            }
+        }
+    }
+}
+
+function handleBuildingClick(row, col, building) {
+    const currentLevel = buildingLevels[`${row},${col}`] || 1;
+    
+    if (currentLevel >= 2) {
+        addEvent("Clădirea este deja la nivel maxim!");
+        return;
+    }
+    
+    const upgradeCost = buildingUpgradePrice[building];
+    if (gameMoney < upgradeCost) {
+        addEvent(`Nu ai suficienți bani pentru upgrade! Cost: ${upgradeCost}$`);
+        return;
+    }
+    
+    gameMoney -= upgradeCost;
+    buildingLevels[`${row},${col}`] = 2;
+    
+    updateBuildingModel(row, col, building, 2);
+    
+    const effect = buildingEffects[building];
+    gamePopulation.tineri += Math.floor(effect.tineri * 0.5);
+    gamePopulation.adulti += Math.floor(effect.adulti * 0.5);
+    gamePopulation.varstnici += Math.floor(effect.varstnici * 0.5);
+    
+    addEvent(`Clădire ${building === 'house' ? 'casă' : building === 'factory' ? 'fabrică' : 'parc'} îmbunătățită! +50% efecte.`);
+    updateGameUI();
+    updateGamePyramid();
+    checkVictory();
+}
+
+function addBuilding(row, col, type) {
+    if (grid[row][col] !== null) return false;
+    
+    const cost = buildingPrices[type];
+    if (gameMoney < cost) {
+        addEvent(`Nu ai suficienți bani! Cost: ${cost}$`);
+        return false;
+    }
+    
+    gameMoney -= cost;
+    grid[row][col] = type;
+    buildingLevels[`${row},${col}`] = 1;
+    
+    createBuildingModel(row, col, type, 1);
+    
+    const effect = buildingEffects[type];
+    gamePopulation.tineri += effect.tineri;
+    gamePopulation.adulti += effect.adulti;
+    gamePopulation.varstnici += effect.varstnici;
+    
+    addEvent(`Construit ${type === 'house' ? 'o casă' : type === 'factory' ? 'o fabrică' : 'un parc'}.`);
+    updateGameUI();
+    updateGamePyramid();
+    checkVictory();
+    return true;
+}
+
+function createBuildingModel(row, col, type, level) {
+    const effect = buildingEffects[type];
+    const inaltime = level === 1 ? 1.0 : 1.5;
+    const latime = 0.8;
+    const adancime = 0.8;
+    
+    const geometry = new THREE.BoxGeometry(latime, inaltime, adancime);
+    const material = new THREE.MeshStandardMaterial({ color: effect.culoare, emissive: level > 1 ? 0x333333 : 0x000000 });
+    const cube = new THREE.Mesh(geometry, material);
+    
+    const x = (col - gridSize/2 + 0.5) * 2;
+    const z = (row - gridSize/2 + 0.5) * 2;
+    cube.position.set(x, inaltime/2 - 0.5, z);
+    
+    cube.castShadow = true;
+    cube.receiveShadow = true;
+    
+    cube.userData = { row, col, building: type, level };
+    
+    cityGroup.add(cube);
+}
+
+function updateBuildingModel(row, col, type, newLevel) {
+    cityGroup.children.forEach(child => {
+        if (child.userData && child.userData.row === row && child.userData.col === col) {
+            child.userData.level = newLevel;
+            child.scale.y = newLevel === 2 ? 1.5 : 1.0;
+            child.position.y = (newLevel === 2 ? 1.5/2 : 0.5) - 0.5;
+            child.material.emissive.setHex(newLevel > 1 ? 0x333333 : 0x000000);
+        }
+    });
+}
+
+function rebuildCity() {
+    while(cityGroup.children.length > 0) {
+        cityGroup.remove(cityGroup.children[0]);
+    }
+    
+    for (let i = 0; i < gridSize; i++) {
+        for (let j = 0; j < gridSize; j++) {
+            if (grid[i][j]) {
+                const level = buildingLevels[`${i},${j}`] || 1;
+                createBuildingModel(i, j, grid[i][j], level);
+            }
+        }
+    }
+}
+
+function expandCity() {
+    if (gridSize >= 7) {
+        addEvent("Orașul a atins dimensiunea maximă!");
+        return;
+    }
+    
+    const cost = gridSize * 1000;
+    if (gameMoney < cost) {
+        addEvent(`Nu ai suficienți bani pentru extindere! Cost: ${cost}$`);
+        return;
+    }
+    
+    gameMoney -= cost;
+    gridSize++;
+    
+    const newGrid = Array(gridSize).fill().map(() => Array(gridSize).fill(null));
+    for (let i = 0; i < grid.length; i++) {
+        for (let j = 0; j < grid[i].length; j++) {
+            newGrid[i][j] = grid[i][j];
+        }
+    }
+    grid = newGrid;
+    
+    scene.children.forEach(child => {
+        if (child.isMesh && child.geometry.type === 'PlaneGeometry' && child.material.color.getHex() === 0x1e293b) {
+            scene.remove(child);
+        }
+        if (child.isLineSegments) {
+            scene.remove(child);
+        }
+    });
+    
+    const groundGeometry = new THREE.PlaneGeometry(gridSize * 2, gridSize * 2);
+    const groundMaterial = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8, metalness: 0.2 });
+    const ground = new THREE.Mesh(groundGeometry, groundMaterial);
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.y = -0.5;
+    ground.receiveShadow = true;
+    scene.add(ground);
+    
+    const gridHelper = new THREE.GridHelper(gridSize * 2, gridSize, 0x4b5563, 0x2d3748);
+    gridHelper.position.y = -0.49;
+    scene.add(gridHelper);
+    
+    rebuildCity();
+    
+    addEvent(`Oraș extins! Acum este ${gridSize}x${gridSize}.`);
+    updateGameUI();
+}
+
+function nextMonth() {
+    if (gameWon) {
+        addEvent("🎉 Ai câștigat deja! Poți continua să construiești.");
+    }
+    
+    let totalVenit = 0;
+    let totalCost = 0;
+    
+    for (let i = 0; i < gridSize; i++) {
+        for (let j = 0; j < gridSize; j++) {
+            const building = grid[i][j];
+            if (building) {
+                const level = buildingLevels[`${i},${j}`] || 1;
+                const effect = buildingEffects[building];
+                totalVenit += effect.venit * level;
+                totalCost += effect.cost * level;
+            }
+        }
+    }
+    
+    const net = totalVenit - totalCost;
+    gameMoney += net;
+    
+    if (Math.random() < 0.2) {
+        generateRandomEvent();
+    }
+    
+    gameMonth++;
+    
+    if (gameMoney < -2000) {
+        addEvent("💀 Faliment major. Jocul se resetează.");
+        initGame();
+        return;
+    }
+    
+    updateGameUI();
+    addEvent(`Luna ${gameMonth-1} s-a încheiat. Balanță: ${net >= 0 ? '+' : ''}${net}$`);
+    checkVictory();
+}
+
+function generateRandomEvent() {
+    const events = [
+        { text: "🌱 Boom economic! +500$", effect: () => { gameMoney += 500; } },
+        { text: "📉 Criză financiară -300$", effect: () => { gameMoney -= 300; } },
+        { text: "🏭 Grevă la fabrici -150$", effect: () => { gameMoney -= 150; } },
+        { text: "🌧️ Inundații -200$", effect: () => { gameMoney -= 200; } },
+        { text: "🎉 Festival în oraș +250$", effect: () => { gameMoney += 250; } },
+        { text: "👶 Baby boom! +20 tineri", effect: () => { gamePopulation.tineri += 20; } },
+        { text: "🏥 Avans medical +10 vârstnici", effect: () => { gamePopulation.varstnici += 10; } },
+        { text: "💼 Investiții străine +800$", effect: () => { gameMoney += 800; } }
+    ];
+    
+    const event = events[Math.floor(Math.random() * events.length)];
+    event.effect();
+    addEvent(event.text);
+    updateGamePyramid();
+}
+
+function collectTaxes() {
+    if (gameMoney < 100) {
+        addEvent("Nu ai suficienți bani pentru a colecta taxe (costă 100$)!");
+        return;
+    }
+    
+    gameMoney -= 100;
+    let totalVenit = 0;
+    
+    for (let i = 0; i < gridSize; i++) {
+        for (let j = 0; j < gridSize; j++) {
+            const building = grid[i][j];
+            if (building) {
+                const level = buildingLevels[`${i},${j}`] || 1;
+                totalVenit += buildingEffects[building].venit * level;
+            }
+        }
+    }
+    
+    gameMoney += totalVenit * 2;
+    addEvent(`✅ Taxe colectate dublu! +${totalVenit * 2}$`);
+    updateGameUI();
+    checkVictory();
+}
+
+function updateGameUI() {
+    document.getElementById('game-money').innerText = gameMoney;
+    document.getElementById('game-month').innerText = gameMonth;
+    document.getElementById('city-size').innerText = gridSize + 'x' + gridSize;
+    
+    const totalPop = gamePopulation.tineri + gamePopulation.adulti + gamePopulation.varstnici;
+    document.getElementById('game-pop').innerText = totalPop;
+    
+    let buildingCount = 0;
+    for (let i = 0; i < gridSize; i++) {
+        for (let j = 0; j < gridSize; j++) {
+            if (grid[i][j]) buildingCount++;
+        }
+    }
+    document.getElementById('game-buildings-count').innerText = buildingCount;
+    
+    let totalVenit = 0, totalCost = 0;
+    for (let i = 0; i < gridSize; i++) {
+        for (let j = 0; j < gridSize; j++) {
+            const building = grid[i][j];
+            if (building) {
+                const level = buildingLevels[`${i},${j}`] || 1;
+                totalVenit += buildingEffects[building].venit * level;
+                totalCost += buildingEffects[building].cost * level;
+            }
+        }
+    }
+    
+    document.getElementById('monthly-income').innerText = totalVenit;
+    document.getElementById('maintenance-cost').innerText = totalCost;
+    const net = totalVenit - totalCost;
+    document.getElementById('net-balance').innerText = net >= 0 ? '+' + net : net;
+    
+    const buildingsCondition = buildingCount >= 15;
+    const popCondition = totalPop >= 500;
+    const moneyCondition = gameMoney >= 10000;
+    
+    let progress = 0;
+    if (buildingsCondition) progress++;
+    if (popCondition) progress++;
+    if (moneyCondition) progress++;
+    
+    document.getElementById('victory-progress').innerText = progress + '/3';
+    document.getElementById('victory-bar').style.width = (progress / 3 * 100) + '%';
+    
+    let risk = 0;
+    if (gameMoney < 0) risk = 100;
+    else if (gameMoney < 500) risk = 80;
+    else if (gameMoney < 1000) risk = 50;
+    else if (gameMoney < 2000) risk = 20;
+    
+    document.getElementById('bankrupt-risk').innerText = risk + '%';
+    document.getElementById('bankrupt-bar').style.width = risk + '%';
+}
+
+function addEvent(text) {
+    events.unshift(text);
+    if (events.length > 5) events.pop();
+    
+    const eventsList = document.getElementById('events-list');
+    eventsList.innerHTML = events.map(e => `<div class="text-slate-300 border-b border-slate-700 pb-1">${e}</div>`).join('');
+}
+
+function updateGamePyramid() {
+    const ctx = document.getElementById('game-pyramid').getContext('2d');
+    if (window.gamePyramidChart) window.gamePyramidChart.destroy();
+    window.gamePyramidChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: ['Tineri (0-19)', 'Adulți (20-64)', 'Vârstnici (65+)'],
+            datasets: [{
+                label: 'Populație',
+                data: [gamePopulation.tineri, gamePopulation.adulti, gamePopulation.varstnici],
+                backgroundColor: ['#3b82f6', '#f59e0b', '#10b981']
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: true,
+            scales: { 
+                y: { 
+                    beginAtZero: true, 
+                    grid: { color: '#334155' }, 
+                    ticks: { color: '#94a3b8' } 
+                } 
+            },
+            plugins: { legend: { display: false } }
+        }
+    });
+}
+
+function checkVictory() {
+    if (gameWon) return;
+    
+    const totalBuildings = Object.keys(grid).flat().filter(b => b !== null).length;
+    const totalPop = gamePopulation.tineri + gamePopulation.adulti + gamePopulation.varstnici;
+    
+    const buildingsCondition = totalBuildings >= 15;
+    const popCondition = totalPop >= 500;
+    const moneyCondition = gameMoney >= 10000;
+    
+    if (buildingsCondition && popCondition && moneyCondition) {
+        gameWon = true;
+        addEvent("🎉🎉🎉 FELICITĂRI! Ai devenit PRIMAR DE AUR! Orașul tău este un exemplu de succes! 🎉🎉🎉");
+        
+        const starGeometry = new THREE.OctahedronGeometry(0.5);
+        const starMaterial = new THREE.MeshStandardMaterial({ color: 0xffd700, emissive: 0x442200 });
+        const star = new THREE.Mesh(starGeometry, starMaterial);
+        star.position.set(0, 3, 0);
+        scene.add(star);
+    }
+}
+
+// Event listeners
+document.getElementById('buy-house').addEventListener('click', () => selectedBuilding = 'house');
+document.getElementById('buy-factory').addEventListener('click', () => selectedBuilding = 'factory');
+document.getElementById('buy-park').addEventListener('click', () => selectedBuilding = 'park');
+document.getElementById('next-month').addEventListener('click', nextMonth);
+document.getElementById('collect-taxes').addEventListener('click', collectTaxes);
+document.getElementById('expand-city').addEventListener('click', expandCity);
+
+       // ==================== GLOBUL ====================
+let globeInitialized = false;
+
+const countriesData = [
+    { name: 'România', lat: 45.9, lng: 24.8, population: '19.05 milioane', tineri: 14.5, adulti: 65.8, varstnici: 19.7, source: 'INS 2024' },
+    // AFRICA
+    { name: 'Nigeria', lat: 9.1, lng: 8.7, population: '232.7 milioane', tineri: 41.5, adulti: 53.5, varstnici: 3.0, source: 'UNFPA 2024' },
+    { name: 'Etiopia', lat: 9.1, lng: 40.5, population: '132.1 milioane', tineri: 39.1, adulti: 57.8, varstnici: 3.1, source: 'UNFPA 2024' },
+    { name: 'Egipt', lat: 26.8, lng: 30.8, population: '114.5 milioane', tineri: 32.0, adulti: 62.9, varstnici: 5.1, source: 'UNFPA 2024' },
+    { name: 'Republica Democrată Congo', lat: -4.0, lng: 21.5, population: '109.3 milioane', tineri: 46.0, adulti: 51.0, varstnici: 3.0, source: 'UNFPA 2024' },
+    { name: 'Africa de Sud', lat: -28.8, lng: 24.8, population: '64.0 milioane', tineri: 25.9, adulti: 67.4, varstnici: 6.7, source: 'UNFPA 2024' },
+    { name: 'Tanzania', lat: -6.3, lng: 34.9, population: '68.6 milioane', tineri: 42.5, adulti: 54.5, varstnici: 3.0, source: 'UNFPA 2024' },
+    { name: 'Kenya', lat: 1.3, lng: 38.5, population: '56.4 milioane', tineri: 35.8, adulti: 60.9, varstnici: 3.3, source: 'UNFPA 2024' },
+    { name: 'Uganda', lat: 1.3, lng: 32.3, population: '50.0 milioane', tineri: 43.9, adulti: 53.5, varstnici: 2.6, source: 'UNFPA 2024' },
+    { name: 'Algeria', lat: 28.0, lng: 2.6, population: '46.8 milioane', tineri: 30.3, adulti: 63.5, varstnici: 6.2, source: 'UNFPA 2024' },
+    { name: 'Sudan', lat: 16.5, lng: 30.0, population: '50.4 milioane', tineri: 40.5, adulti: 56.5, varstnici: 3.0, source: 'UNFPA 2024' },
+    { name: 'Maroc', lat: 31.8, lng: -7.0, population: '38.1 milioane', tineri: 26.4, adulti: 67.2, varstnici: 6.4, source: 'UNFPA 2024' },
+    { name: 'Angola', lat: -11.2, lng: 17.9, population: '37.9 milioane', tineri: 44.4, adulti: 52.8, varstnici: 2.8, source: 'UNFPA 2024' },
+    { name: 'Ghana', lat: 7.9, lng: -1.0, population: '34.4 milioane', tineri: 37.4, adulti: 58.2, varstnici: 4.4, source: 'UNFPA 2024' },
+    { name: 'Mozambic', lat: -17.3, lng: 35.8, population: '34.6 milioane', tineri: 44.8, adulti: 52.0, varstnici: 3.2, source: 'UNFPA 2024' },
+    { name: 'Camerun', lat: 5.1, lng: 12.4, population: '29.1 milioane', tineri: 41.5, adulti: 55.3, varstnici: 3.2, source: 'UNFPA 2024' },
+    { name: 'Niger', lat: 17.4, lng: 9.4, population: '27.0 milioane', tineri: 47.0, adulti: 50.0, varstnici: 3.0, source: 'UNFPA 2024' },
+    // ASIA
+    { name: 'India', lat: 20.5, lng: 78.9, population: '1,450.9 milioane', tineri: 24.5, adulti: 68.7, varstnici: 6.8, source: 'UNFPA 2024' },
+    { name: 'China', lat: 35.8, lng: 104.1, population: '1,419.3 milioane', tineri: 16.3, adulti: 69.3, varstnici: 14.4, source: 'UNFPA 2024' },
+    { name: 'Indonezia', lat: -1.2, lng: 116.8, population: '283.5 milioane', tineri: 24.6, adulti: 68.1, varstnici: 7.3, source: 'UNFPA 2024' },
+    { name: 'Pakistan', lat: 30.3, lng: 70.8, population: '251.3 milioane', tineri: 36.7, adulti: 59.5, varstnici: 3.8, source: 'UNFPA 2024' },
+    { name: 'Bangladesh', lat: 23.8, lng: 89.8, population: '173.6 milioane', tineri: 28.0, adulti: 66.0, varstnici: 6.0, source: 'UNFPA 2024' },
+    { name: 'Japonia', lat: 36.2, lng: 138.2, population: '123.9 milioane', tineri: 11.4, adulti: 58.8, varstnici: 29.8, source: 'UNFPA 2024' },
+    { name: 'Filipine', lat: 12.9, lng: 121.8, population: '115.8 milioane', tineri: 27.9, adulti: 66.6, varstnici: 5.5, source: 'UNFPA 2024' },
+    { name: 'Vietnam', lat: 14.1, lng: 108.3, population: '101.0 milioane', tineri: 23.2, adulti: 67.8, varstnici: 9.0, source: 'UNFPA 2024' },
+    { name: 'Iran', lat: 32.4, lng: 53.7, population: '91.6 milioane', tineri: 22.4, adulti: 69.4, varstnici: 8.2, source: 'UNFPA 2024' },
+    { name: 'Turcia', lat: 38.9, lng: 35.5, population: '87.5 milioane', tineri: 21.4, adulti: 68.3, varstnici: 10.3, source: 'UNFPA 2024' },
+    { name: 'Thailanda', lat: 14.5, lng: 101.0, population: '71.7 milioane', tineri: 14.8, adulti: 69.8, varstnici: 15.4, source: 'UNFPA 2024' },
+    { name: 'Coreea de Sud', lat: 36.5, lng: 127.7, population: '51.7 milioane', tineri: 10.6, adulti: 70.2, varstnici: 19.2, source: 'UNFPA 2024' },
+    { name: 'Irak', lat: 33.0, lng: 43.0, population: '46.0 milioane', tineri: 36.6, adulti: 60.3, varstnici: 3.1, source: 'UNFPA 2024' },
+    { name: 'Afganistan', lat: 33.9, lng: 67.7, population: '42.6 milioane', tineri: 42.9, adulti: 54.7, varstnici: 2.4, source: 'UNFPA 2024' },
+    { name: 'Yemen', lat: 15.5, lng: 47.5, population: '40.6 milioane', tineri: 41.1, adulti: 56.4, varstnici: 2.5, source: 'UNFPA 2024' },
+    { name: 'Malaezia', lat: 3.7, lng: 102.2, population: '35.0 milioane', tineri: 23.1, adulti: 70.2, varstnici: 6.7, source: 'UNFPA 2024' },
+    { name: 'Nepal', lat: 28.2, lng: 84.1, population: '31.1 milioane', tineri: 29.0, adulti: 64.7, varstnici: 6.3, source: 'UNFPA 2024' },
+    { name: 'Sri Lanka', lat: 7.6, lng: 80.7, population: '22.0 milioane', tineri: 22.5, adulti: 66.7, varstnici: 10.8, source: 'UNFPA 2024' },
+    { name: 'Kazahstan', lat: 48.1, lng: 68.2, population: '20.0 milioane', tineri: 27.6, adulti: 62.8, varstnici: 9.6, source: 'UNFPA 2024' },
+    { name: 'Siria', lat: 34.8, lng: 39.0, population: '24.0 milioane', tineri: 35.0, adulti: 60.5, varstnici: 4.5, source: 'UNFPA 2024' },
+    { name: 'Cambodgia', lat: 12.6, lng: 104.9, population: '17.6 milioane', tineri: 29.0, adulti: 65.2, varstnici: 5.8, source: 'UNFPA 2024' },
+    // EUROPA
+    { name: 'Rusia', lat: 61.5, lng: 105.3, population: '144.8 milioane', tineri: 17.3, adulti: 65.5, varstnici: 17.2, source: 'UNFPA 2024' },
+    { name: 'Germania', lat: 51.1, lng: 10.5, population: '84.6 milioane', tineri: 13.9, adulti: 63.6, varstnici: 22.5, source: 'UNFPA 2024' },
+    { name: 'Regatul Unit', lat: 53.8, lng: -2.6, population: '69.1 milioane', tineri: 17.2, adulti: 63.3, varstnici: 19.5, source: 'UNFPA 2024' },
+    { name: 'Franța', lat: 46.6, lng: 2.2, population: '66.5 milioane', tineri: 16.5, adulti: 61.6, varstnici: 21.9, source: 'UNFPA 2024' },
+    { name: 'Italia', lat: 41.9, lng: 12.5, population: '59.3 milioane', tineri: 11.9, adulti: 63.5, varstnici: 24.6, source: 'UNFPA 2024' },
+    { name: 'Spania', lat: 40.2, lng: -3.5, population: '47.9 milioane', tineri: 12.9, adulti: 66.4, varstnici: 20.7, source: 'UNFPA 2024' },
+    { name: 'Ucraina', lat: 49.0, lng: 31.0, population: '37.9 milioane', tineri: 13.9, adulti: 62.9, varstnici: 23.2, source: 'UNFPA 2024' },
+    { name: 'Polonia', lat: 52.1, lng: 19.4, population: '38.5 milioane', tineri: 14.8, adulti: 64.4, varstnici: 20.8, source: 'UNFPA 2024' },
+    { name: 'Olanda', lat: 52.1, lng: 5.3, population: '18.2 milioane', tineri: 15.1, adulti: 64.4, varstnici: 20.5, source: 'UNFPA 2024' },
+    { name: 'Belgia', lat: 50.5, lng: 4.5, population: '11.8 milioane', tineri: 16.3, adulti: 63.8, varstnici: 19.9, source: 'UNFPA 2024' },
+    { name: 'Suedia', lat: 62.0, lng: 15.0, population: '10.6 milioane', tineri: 17.1, adulti: 62.3, varstnici: 20.6, source: 'UNFPA 2024' },
+    { name: 'Portugalia', lat: 39.5, lng: -8.0, population: '10.4 milioane', tineri: 12.8, adulti: 63.1, varstnici: 24.1, source: 'UNFPA 2024' },
+    { name: 'Grecia', lat: 39.0, lng: 22.0, population: '10.3 milioane', tineri: 13.1, adulti: 63.6, varstnici: 23.3, source: 'UNFPA 2024' },
+    // AMERICAS
+    { name: 'Statele Unite ale Americii', lat: 39.8, lng: -98.5, population: '345.4 milioane', tineri: 17.3, adulti: 64.7, varstnici: 18.0, source: 'UNFPA 2024' },
+    { name: 'Brazilia', lat: -14.2, lng: -51.9, population: '212.0 milioane', tineri: 19.7, adulti: 69.3, varstnici: 11.0, source: 'UNFPA 2024' },
+    { name: 'Mexic', lat: 23.6, lng: -102.5, population: '130.9 milioane', tineri: 24.5, adulti: 67.2, varstnici: 8.3, source: 'UNFPA 2024' },
+    { name: 'Canada', lat: 45.4, lng: -75.7, population: '39.7 milioane', tineri: 15.1, adulti: 65.1, varstnici: 19.8, source: 'UNFPA 2024' },
+    { name: 'Argentina', lat: -35.3, lng: -65.3, population: '45.7 milioane', tineri: 21.6, adulti: 66.0, varstnici: 12.4, source: 'UNFPA 2024' },
+    { name: 'Columbia', lat: 4.0, lng: -73.0, population: '52.9 milioane', tineri: 20.3, adulti: 69.9, varstnici: 9.8, source: 'UNFPA 2024' },
+    { name: 'Venezuela', lat: 7.1, lng: -65.0, population: '28.4 milioane', tineri: 25.3, adulti: 66.9, varstnici: 7.8, source: 'UNFPA 2024' },
+    { name: 'Peru', lat: -9.2, lng: -74.0, population: '34.2 milioane', tineri: 26.8, adulti: 64.1, varstnici: 9.1, source: 'UNFPA 2024' },
+    { name: 'Chile', lat: -35.7, lng: -71.3, population: '19.7 milioane', tineri: 19.2, adulti: 67.3, varstnici: 13.5, source: 'UNFPA 2024' },
+    { name: 'Ecuador', lat: -1.8, lng: -78.2, population: '18.1 milioane', tineri: 26.8, adulti: 64.1, varstnici: 9.1, source: 'UNFPA 2024' },
+    { name: 'Guatemala', lat: 15.7, lng: -90.2, population: '18.4 milioane', tineri: 31.5, adulti: 63.2, varstnici: 5.3, source: 'UNFPA 2024' },
+    { name: 'Cuba', lat: 22.0, lng: -79.5, population: '11.1 milioane', tineri: 15.0, adulti: 68.0, varstnici: 17.0, source: 'UNFPA 2024' },
+    // OCEANIA
+    { name: 'Australia', lat: -25.2, lng: 133.8, population: '26.7 milioane', tineri: 17.8, adulti: 64.4, varstnici: 17.8, source: 'UNFPA 2024' },
+    { name: 'Noua Zeelandă', lat: -41.3, lng: 174.8, population: '5.2 milioane', tineri: 18.1, adulti: 64.7, varstnici: 17.2, source: 'UNFPA 2024' },
+    { name: 'Papua Noua Guinee', lat: -6.5, lng: 147.0, population: '10.5 milioane', tineri: 36.0, adulti: 60.0, varstnici: 4.0, source: 'UNFPA 2024' },
+    { name: 'Fiji', lat: -17.7, lng: 178.1, population: '0.94 milioane', tineri: 27.0, adulti: 66.0, varstnici: 7.0, source: 'UNFPA 2024' }
+];
+function initGlobe() {
+    if (globeInitialized) return;
+    
+    const container = document.getElementById('globe-container');
+    if (!container) return;
+
+    container.innerHTML = '<div class="text-white text-center mt-20">Se încarcă harta 3D...</div>';
+
+    try {
+        const world = Globe()(container)
+            .globeImageUrl('https://unpkg.com/three-globe/example/img/earth-blue-marble.jpg')
+            .bumpImageUrl('https://unpkg.com/three-globe/example/img/earth-topology.png')
+            .backgroundImageUrl('https://unpkg.com/three-globe/example/img/night-sky.png')
+            .showGraticules(true)
+            .showAtmosphere(true)
+            .atmosphereColor('#3a6ea5')
+            .pointOfView({ lat: 20, lng: 0, altitude: 2.2 });
+
+        world
+            .pointsData(countriesData)
+            .pointLat('lat')
+            .pointLng('lng')
+            .pointColor(() => 'rgba(255, 100, 200, 1)')
+            .pointAltitude(0.05)
+            .pointRadius(1.0)
+            .pointLabel(d => `
+                <div style="
+                    background: rgba(15, 23, 42, 0.95);
+                    backdrop-filter: blur(8px);
+                    border: 2px solid #8b5cf6;
+                    border-radius: 1rem;
+                    padding: 1rem;
+                    color: white;
+                    font-size: 0.9rem;
+                    min-width: 240px;
+                    box-shadow: 0 20px 25px -5px rgba(0,0,0,0.5), 0 8px 10px -6px rgba(0,0,0,0.3);
+                    font-family: 'Inter', sans-serif;
+                ">
+                    <!-- Numele țării -->
+                    <div style="
+                        font-size: 1.3rem;
+                        font-weight: bold;
+                        color: #8b5cf6;
+                        margin-bottom: 0.75rem;
+                        text-align: center;
+                        border-bottom: 2px solid #334155;
+                        padding-bottom: 0.5rem;
+                    ">
+                        ${d.name}
+                    </div>
+                    
+                    <!-- Populația -->
+                    <div style="
+                        background: linear-gradient(90deg, #8b5cf6, #d946ef);
+                        color: white;
+                        padding: 0.5rem;
+                        border-radius: 2rem;
+                        text-align: center;
+                        font-weight: bold;
+                        margin-bottom: 1rem;
+                        font-size: 1rem;
+                        box-shadow: 0 4px 6px -1px rgba(139, 92, 246, 0.3);
+                    ">
+                        📊 ${d.population}
+                    </div>
+                    
+                    <!-- Structura pe vârste în 3 coloane -->
+                    <div style="
+                        display: flex;
+                        justify-content: space-between;
+                        gap: 0.5rem;
+                        margin-bottom: 1rem;
+                    ">
+                        <!-- Tineri -->
+                        <div style="
+                            background: rgba(59, 130, 246, 0.2);
+                            border: 1px solid #3b82f6;
+                            border-radius: 0.75rem;
+                            padding: 0.5rem;
+                            text-align: center;
+                            flex: 1;
+                        ">
+                            <div style="font-size: 1.5rem; margin-bottom: 0.25rem;">👶</div>
+                            <div style="font-weight: bold; color: #3b82f6; font-size: 1.1rem;">${d.tineri}%</div>
+                            <div style="font-size: 0.7rem; color: #94a3b8;">Tineri</div>
+                            <div style="font-size: 0.65rem; color: #64748b;">0-19 ani</div>
+                        </div>
+                        
+                        <!-- Adulți -->
+                        <div style="
+                            background: rgba(245, 158, 11, 0.2);
+                            border: 1px solid #f59e0b;
+                            border-radius: 0.75rem;
+                            padding: 0.5rem;
+                            text-align: center;
+                            flex: 1;
+                        ">
+                            <div style="font-size: 1.5rem; margin-bottom: 0.25rem;">👨</div>
+                            <div style="font-weight: bold; color: #f59e0b; font-size: 1.1rem;">${d.adulti}%</div>
+                            <div style="font-size: 0.7rem; color: #94a3b8;">Adulți</div>
+                            <div style="font-size: 0.65rem; color: #64748b;">20-64 ani</div>
+                        </div>
+                        
+                        <!-- Vârstnici -->
+                        <div style="
+                            background: rgba(16, 185, 129, 0.2);
+                            border: 1px solid #10b981;
+                            border-radius: 0.75rem;
+                            padding: 0.5rem;
+                            text-align: center;
+                            flex: 1;
+                        ">
+                            <div style="font-size: 1.5rem; margin-bottom: 0.25rem;">👴</div>
+                            <div style="font-weight: bold; color: #10b981; font-size: 1.1rem;">${d.varstnici}%</div>
+                            <div style="font-size: 0.7rem; color: #94a3b8;">Vârstnici</div>
+                            <div style="font-size: 0.65rem; color: #64748b;">65+ ani</div>
+                        </div>
+                    </div>
+                    
+                    <!-- Sursa și anul -->
+                    <div style="
+                        font-size: 0.7rem;
+                        color: #94a3b8;
+                        text-align: center;
+                        border-top: 1px solid #334155;
+                        padding-top: 0.5rem;
+                        margin-top: 0.25rem;
+                    ">
+                        📌 Sursa: ${d.source}
+                    </div>
+                </div>
+            `)
+            .pointResolution(32);
+
+        globeInitialized = true;
+        
+        window.addEventListener('resize', () => {
+            const width = container.clientWidth;
+            const height = container.clientHeight;
+            world.renderer().setSize(width, height);
+            world.camera().aspect = width / height;
+            world.camera().updateProjectionMatrix();
+        });
+
+    } catch (e) {
+        console.error('Eroare inițializare glob:', e);
+        container.innerHTML = '<div class="error-message text-center mt-20">Harta nu a putut fi încărcată. Verifică conexiunea sau reîncearcă.</div>';
+    }
+}
+    </script>
+</body>
+</html>
